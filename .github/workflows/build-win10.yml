@@ -1,0 +1,69 @@
+name: PixelPerch for Windows 10
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Keep line endings as they are
+        run: git config --global core.autocrlf false
+
+      - name: Get PixelPerch
+        uses: actions/checkout@v4
+        with:
+          repository: Rover1218/PixelPerch
+          ref: 381c065de381e8d59f2e541142ecf1f2f8b2ea22
+
+      - name: Make it work on Windows 10
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib
+
+          def edit(path, old, new):
+              p = pathlib.Path(path)
+              s = p.read_bytes().decode("utf-8")
+              assert s.count(old) == 1, f"{path}: expected one match for {old!r}"
+              p.write_bytes(s.replace(old, new).encode("utf-8"))
+
+          # 1. Let the setup run on Windows 10 2004 (build 19041) and later.
+          edit("src/setup/window.rs", "const WINDOWS_11: u32 = 22000;", "const WINDOWS_11: u32 = 19041;")
+          # 2. Let Windows accept the small identity package.
+          edit("package/content/AppxManifest.xml", 'MinVersion="10.0.22000.0"', 'MinVersion="10.0.19041.0"')
+          # 3. Windows 10 does not have the Windows 11 fonts.
+          edit("src/ui/painter.rs", 'Family::Text => w!("Segoe UI Variable Text"),',
+               'Family::Text => if crate::render::win10() { w!("Segoe UI") } else { w!("Segoe UI Variable Text") },')
+          edit("src/ui/painter.rs", 'Family::Icon => w!("Segoe Fluent Icons"),',
+               'Family::Icon => if crate::render::win10() { w!("Segoe MDL2 Assets") } else { w!("Segoe Fluent Icons") },')
+          # 4. The blur is a Windows 11 feature here: use the plain tint on Windows 10.
+          edit("src/render/island.rs", "Backdrop::Glass if !super::transparency_enabled() => {",
+               "Backdrop::Glass if super::win10() || !super::transparency_enabled() => {")
+          p = pathlib.Path("src/render/mod.rs")
+          p.write_bytes(p.read_bytes() + b'''
+          /// Older than Windows 11.
+          pub fn win10() -> bool {
+              use windows::Wdk::System::SystemServices::RtlGetVersion;
+              use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+              let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+              let _ = unsafe { RtlGetVersion(&mut v) };
+              v.dwBuildNumber < 22000
+          }
+          ''')
+          print("Windows 10 changes applied")
+          PY
+
+      - name: Pack and sign the identity package again
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\make-package.ps1
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Name the setup file
+        run: Copy-Item target\release\pixelperch.exe PixelPerch-Setup.exe
+
+      - name: Upload the setup file
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelPerch-Windows10
+          path: PixelPerch-Setup.exe
