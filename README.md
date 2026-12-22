@@ -34,7 +34,7 @@ To remove it, go to **Settings → Apps** and uninstall PixelPerch.
 
 | | Windows 11 (original) | Windows 10 (this build) |
 |---|---|---|
-| Glass blur behind the island and dock | Yes | No, a plain tinted background is used |
+| Glass blur behind the island and dock | Yes | A plain tinted background is used |
 | Fonts and icons | Segoe UI Variable, Segoe Fluent Icons | Segoe UI, Segoe MDL2 Assets |
 | Start menu | Centered | Windows 10's own Start menu, which always opens on the left |
 
